@@ -1,0 +1,16 @@
+# Never commit credentials or live agent state.
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+auth.json
+.claude.json
+.codex/
+.claude/
+__pycache__/
+.venv/
+node_modules/
+.DS_Store

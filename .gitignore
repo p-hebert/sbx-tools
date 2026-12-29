@@ -1,0 +1,51 @@
+# Local credentials and runtime state (never commit these)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+auth.json
+credentials.json
+.claude.json
+.codex/
+.claude/
+.agents/
+.t3/
+ai-config/
+ai-state/
+ai-workspace/
+*.tar.gz
+*.zip
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+
+# Local editor / OS state
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
+ai-reviews/
+*.patch
+
+# VS Code Code Review (d-koppenhagen) extension
+code-review.csv
+
+# .ignore directory
+.ignore

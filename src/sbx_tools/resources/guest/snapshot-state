@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+state="$HOME/.local/state/sbx-tools"
+mkdir -p "$state"
+# Stop first; then take the same lock throughout archive generation.
+"$HOME/.local/bin/stop-t3" >&2
+exec flock -n "$state/t3.lock" bash -c '
+  set -euo pipefail
+  # Best-effort safeguard: refuse obvious active native agent processes.
+  # No claim that arbitrary background writers can be identified.
+  if pgrep -u "$(id -u)" -x "codex|claude|codex-linux.*" >/dev/null; then
+    echo "Native Codex/Claude process remains; exit its session before backing up." >&2
+    exit 1
+  fi
+  python3 -c "
+import socket
+import sys
+
+probe = socket.socket()
+probe.settimeout(1)
+sys.exit(1 if probe.connect_ex((\"127.0.0.1\", 3773)) == 0 else 0)
+" || {
+    echo "T3 still listening; backup refused" >&2
+    exit 1
+  }
+  cd "$HOME"
+  shopt -s nullglob
+  paths=()
+  for path in \
+    .codex/sessions \
+    .codex/archived_sessions \
+    .codex/session_index.jsonl \
+    .codex/history.jsonl \
+    .claude/projects \
+    .claude/history.jsonl \
+    .t3/userdata
+  do
+    if [[ -e "$path" || -L "$path" ]]; then
+      paths+=("$path")
+    fi
+  done
+  if (( ${#paths[@]} == 0 )); then
+    # A new sandbox might have no session history yet.
+    exec tar -czf - --files-from /dev/null
+  fi
+  exec tar -czf - -- "${paths[@]}"
+'

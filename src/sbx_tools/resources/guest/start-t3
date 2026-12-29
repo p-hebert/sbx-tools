@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+export PATH="$HOME/.local/bin:$PATH"
+export T3CODE_HOME="$HOME/.t3"
+export T3CODE_TELEMETRY_ENABLED=false
+export DO_NOT_TRACK=1
+state="$HOME/.local/state/sbx-tools"
+mkdir -p "$state"
+# flock holds the lock for the foreground server lifetime.
+exec flock -n "$state/t3.lock" bash -c '
+  set -euo pipefail
+  state="$HOME/.local/state/sbx-tools"
+  birth=$(sed "s/^.*) //" "/proc/$$/stat" | awk "{print \$20}")
+  printf "%s %s\n" "$$" "$birth" > "$state/t3.pid"
+  exec "$HOME/.local/bin/t3" serve --host 127.0.0.1 --port 3773
+'

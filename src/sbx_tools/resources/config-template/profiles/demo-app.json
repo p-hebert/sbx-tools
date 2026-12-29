@@ -1,0 +1,5 @@
+{
+  "skills": {"common": ["write-adr"], "codex": [], "claude": []},
+  "instructions": {"common": ["common"], "codex": ["codex"], "claude": ["claude"]},
+  "mcp": []
+}
