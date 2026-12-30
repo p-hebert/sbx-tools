@@ -229,6 +229,13 @@ displayed and requires explicit confirmation before execution in the VM; its tem
 network allowances are removed afterwards. The SSH tunnel remains foreground
 and listens on host loopback only. Open the displayed local URL in a browser.
 
+Register or select the sandbox's private clone in T3. New conversations
+default to T3-managed Git worktrees, each with its own branch and index.
+Select the local workspace for a conversation when you need the primary
+checkout. T3 project defaults and repository overrides still apply.
+To change the environment default, use **Settings → Project defaults →
+Workspace** in T3. Reinstalling the guest helpers preserves your choice.
+
 If initialization is interrupted or declined, rerun the same `project init`
 command. A private host-side project journal checkpoints staging, VM creation,
 T3 provisioning and configuration deployment. Invalid confirmation input is
@@ -249,15 +256,28 @@ and authenticated in the guest separately if desired.
 
 ```bash
 sbx-tools project sync demo
-# In the guest: fetch origin, create a task branch and commit changes.
+```
+
+In the guest's primary checkout, check out the base branch and update it.
+Use your project's base branch in place of `main` if it differs.
+
+```bash
+git fetch origin
+git merge --ff-only origin/main
+```
+
+Start a T3 conversation from the updated local branch and commit in its
+worktree. Review the committed task branch from the Mac.
+
+```bash
 sbx-tools project review demo feat/task --mode staged
 sbx-tools review list
 sbx-tools review open demo/REVIEW_ID
 ```
 
-Sync fast-forwards the clean staging checkout from the authoritative local
-base branch. Guests fetch that local origin in their private clone. Review
-fetches the committed task ref through staging and persists only a
+Sync fast-forwards staging from the authoritative base branch. New T3
+worktrees start from the selected local branch by default. Review fetches
+the committed task ref through staging and persists a
 binary-capable `review.patch` and `review.json` with the exact base/target
 revisions, target tree and patch digest.
 

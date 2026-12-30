@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Fix `review remove` reporting an invalid action after successfully deleting a saved review.
+- Default new T3 conversations in freshly provisioned sandboxes to independent
+  worktrees based on the selected local branch. Preserve explicit T3 settings
+  on repeat provisioning.
 
 ## 0.1.0 — Python scaffold
 

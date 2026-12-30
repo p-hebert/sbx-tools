@@ -12,6 +12,8 @@ from . import sbx
 
 logger = logging.getLogger(__name__)
 
+T3_BINARY = "/home/agent/.local/bin/t3"
+T3_DEFAULT_VERSION = "0.1.18"
 HELPERS = ("start-t3", "stop-t3", "snapshot-state")
 INSTALL_HOSTS = (
     "t3.codes",
@@ -49,14 +51,74 @@ curl -fsSL https://t3.codes/install.sh -o "$HOME/.local/state/sbx-tools/t3-insta
 """
 
 
+def configure_worktree_default(name):
+    """Verify guest T3 compatibility and seed its preference with the server stopped."""
+    version = sbx.invoke(
+        "exec",
+        "--no-progress",
+        name,
+        T3_BINARY,
+        "--version",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    match = re.fullmatch(r"t3 v(\d+)\.(\d+)\.(\d+)", (version.stdout or "").strip())
+    upgrade = (
+        "Install T3 0.1.18 or later with defaultThreadEnvMode support in the guest, "
+        "then retry provisioning"
+    )
+    require(
+        version.returncode == 0
+        and match
+        and tuple(map(int, match.groups())) >= (0, 1, 18),
+        "Unsupported or unrecognized T3 version. " + upgrade,
+    )
+    capability = sbx.invoke(
+        "exec",
+        "--no-progress",
+        name,
+        T3_BINARY,
+        "policy",
+        "settings",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    advertised = {
+        line.partition("=")[0].strip()
+        for line in (capability.stdout or "").splitlines()
+        if "=" in line
+    }
+    require(
+        capability.returncode == 0
+        and {"defaultThreadEnvMode", "newWorktreesStartFromOrigin"} <= advertised,
+        "Unable to verify the T3 workspace settings. " + upgrade,
+    )
+    logger.info("Installed T3 %s", match.group(0).removeprefix("t3 v"))
+    result = sbx.invoke(
+        "exec",
+        "-i",
+        name,
+        "python3",
+        "-",
+        input=(GUEST / "configure-t3.py").read_bytes(),
+        check=False,
+    )
+    require(
+        result.returncode == 0,
+        f"Unable to configure T3 in {name}; inspect the guest error and retry",
+    )
+
+
 def install_t3(settings, name, yes=False, version=None):
-    """Install or verify T3 in the guest and deploy packaged lifecycle helpers.
+    """Install or verify T3, seed its workspace preference and deploy lifecycle helpers.
 
     Ensure no existing server listens. If T3 is absent, temporarily allow only
     required installer hosts, display the downloaded upstream script, and require
     explicit confirmation even with --yes. Remove only rules added by this call
-    in finally. Existing binaries are retained; guest commands never execute on
-    the host. No automatic credentials are provided.
+    in finally. Retain the existing binary and any explicit workspace choice.
+    All guest commands run in the VM.
     """
     validate_sandbox_name(name)
     sbx.start(name)
@@ -75,9 +137,7 @@ def install_t3(settings, name, yes=False, version=None):
         f"Stop existing T3 first; run sbx-tools t3 stop {name}",
     )
 
-    status = sbx.invoke(
-        "exec", name, "test", "-x", "/home/agent/.local/bin/t3", check=False
-    ).returncode
+    status = sbx.invoke("exec", name, "test", "-x", T3_BINARY, check=False).returncode
     require(status in (0, 1), "Unable to check existing T3")
 
     if status:
@@ -118,10 +178,11 @@ def install_t3(settings, name, yes=False, version=None):
             )
             sbx.invoke("exec", name, "cat", installer_path)
             confirm("Execute displayed upstream installer inside VM?")
-            version = version or os.environ.get("SBX_T3_VERSION")
+            version = version or os.environ.get("SBX_T3_VERSION") or T3_DEFAULT_VERSION
             sbx.invoke(
                 "exec",
-                *(["-e", f"T3CODE_VERSION={version}"] if version else []),
+                "-e",
+                f"T3CODE_VERSION={version}",
                 name,
                 "sh",
                 installer_path,
@@ -150,7 +211,7 @@ def install_t3(settings, name, yes=False, version=None):
                 + ", ".join(failures),
             )
 
-    sbx.invoke("exec", name, "/home/agent/.local/bin/t3", "--version")
+    configure_worktree_default(name)
 
     for helper in HELPERS:
         sbx.invoke(

@@ -16,7 +16,7 @@ Run `sbx-tools --help` or append `--help` to a command group or subcommand.
 | review remove PROJECT/ID [--yes] | Remove only the saved patch and JSON, not Git refs or any checkout |
 | sandbox create NAME [--repo PATH] [--refs PATH] [--profile NAME] | Create clone-mode sandbox from existing stage or mountless guest |
 | sandbox stop NAME [--yes] | Snapshot selected conversations, then stop |
-| t3 install NAME [--version VERSION] | Provision T3 and guest lifecycle helpers |
+| t3 install NAME [--version VERSION] | Provision T3, seed an unset workspace preference, and deploy guest lifecycle helpers |
 | t3 start NAME [--port PORT] | Foreground loopback SSH tunnel |
 | t3 stop NAME [--yes] | Stop managed T3 in a running sandbox; no snapshot or VM shutdown |
 | config init [--destination PATH] [--starter-pack PATH] | Create new ai-config repo from packaged/custom template |
@@ -80,6 +80,37 @@ SBX_REVIEW_MODE, SBX_TOOLS_EDITOR, SBX_T3_VERSION. EDITOR is fallback if no
 editor setting. Init records custom repo/staging/sandbox selection in a
 host-only record under ~/.local/share/sbx-tools/projects; the recorded paths
 are fallback for existing projects, not GitHub credentials.
+
+## T3 workspace defaults
+
+`project init`, `sandbox create` and `t3 install` seed the guest T3
+environment before development begins. A fresh installation uses T3
+0.1.18 by default. Set `--version` on `t3 install` or use `SBX_T3_VERSION`
+to select the version for a new installation. Existing binaries are retained.
+Provisioning requires a stable T3 version 0.1.18 or later whose settings listing
+advertises both workspace preferences.
+
+The installer seeds T3's native `defaultThreadEnvMode` preference to
+`worktree` when the key is absent. It also defaults
+`newWorktreesStartFromOrigin` to `false` when seeding the mode and the base
+preference is absent. T3 then uses the selected local branch for the new
+worktree. Run `project sync` and update the guest's local base before starting
+a thread from a newer revision. T3 creates and manages the worktree and branch.
+
+Use **Settings → Project defaults → Workspace** to change the environment
+preference. T3 honors repository and project overrides and an explicit
+workspace selection for a conversation. Existing settings, including an
+explicit local or inherited mode, are preserved. Completed project
+initializations remain no-ops. To seed an unset preference in an existing
+guest, stop T3 and run `t3 install NAME`.
+
+Provisioning validates existing settings with the installed T3 release before
+writing. Invalid settings or unavailable validation leave the original file
+in place. If installation or preference deployment fails during
+initialization, fix the reported guest error and rerun `project init` to resume.
+
+See the [host smoke test](runbooks/t3-worktrees-smoke-test.md) for live
+acceptance on disposable Docker Sandboxes.
 
 ## Migration
 

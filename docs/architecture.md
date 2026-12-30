@@ -13,7 +13,7 @@
 | `services/git.py` | Explicit local project path resolution, staging, Git refs and provider metadata. |
 | `services/configuration.py` | Compile selected config from committed HEAD; send data and standalone helper to guest; initialize/upgrade starter packs. |
 | `services/sbx.py` | Host sbx command wrapper and start/inspect operations. |
-| `services/t3.py` | Guest T3 installation, helper deployment and loopback SSH tunnel. |
+| `services/t3.py` | Guest T3 installation, workspace preference seeding, helper deployment and loopback SSH tunnel. |
 | `services/lifecycle.py` | Sandbox creation and stop-with-snapshot orchestration. |
 | `services/review.py` | Patch/metadata persistence and isolated review replay. |
 | `resources/guest/` | Linux-only helpers; Python deployment helper is transmitted as standalone source and configures its own logging. |
@@ -54,7 +54,12 @@ branch are untouched. Raw diff mode is stdout data, not a diagnostic log.
 
 Creation delegates sbx VM start and then calls the T3 service and config
 compiler. T3 install explicitly confirms temporary egress and upstream
-installer execution in the guest; installed helpers own guest locking.
+installer execution in the guest. After checking the installed release
+and its workspace settings, it sends the preference seeder to the guest.
+The seeder shares the lifecycle lock with T3 startup and atomically updates
+T3's native settings after validating an existing settings file with T3's
+doctor command in a temporary data directory. The project journal advances
+to `t3_ready` after the preference and lifecycle helpers are ready.
 Stop confirms quiescence, streams an archive into a partial directory,
 checks gzip and tar readability and renames it before stopping the VM.
 No guest process receives a writable mount of the host archive directory.
