@@ -17,6 +17,6 @@ def dispatch(args, settings):
             args.cleanup_on_exit,
         )
     elif args.action == "remove":
-        review.remove(settings, args.identifier, args.yes)
+        return review.remove(settings, args.identifier, args.yes)
 
     raise ArgumentError(None, f"Invalid action: review {args.action}")

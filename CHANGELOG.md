@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix `review remove` reporting an invalid action after successfully deleting a saved review.
+
 ## 0.1.0 — Python scaffold
 
 - Single uv-managed CLI, stdlib-only runtime, packaged guest helpers.
