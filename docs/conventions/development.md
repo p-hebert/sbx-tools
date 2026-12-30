@@ -7,6 +7,10 @@ Read before implementation. Follow the root AGENTS.md safety, authority and appr
 ```bash
 uv sync --locked                # Install the development environment
 uv run sbx-tools --help         # CLI help
+uv run poe test                 # Non-live suite
+uv run pytest tests/unit -q     # Focused pytest run
+uv run poe coverage             # Non-live suite with terminal and JSON coverage
+uv run poe check                # Lint, format check, coverage and build
 uv run ruff check .             # Lint
 uv run ruff check --fix .       # Apply safe lint fixes
 uv run ruff format .            # Format Python code
@@ -15,7 +19,7 @@ uv build                        # Verify packaging
 git diff --check                # Check whitespace errors
 ```
 
-Pytest, type checking and CI are not yet configured. Establish test infrastructure before changing executable behaviour. Keep this command list aligned with configured tooling.
+Poe tasks live in [pyproject.toml](../../pyproject.toml). The [CI workflow](../../.github/workflows/ci.yml) uses the same tasks with locked dependencies on Linux. Python 3.11 runs `test` and Python 3.12 runs `check`. Type checking is not configured. Keep this command list aligned with configured tooling.
 
 ## Implementation
 

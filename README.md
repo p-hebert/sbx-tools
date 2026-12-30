@@ -347,32 +347,36 @@ filesystem exposure and credential scopes. T3 is an upstream dependency;
 the installer is not cryptographically pinned. Interrupted installation
 may leave temporary network allowances; inspect them manually.
 
-No provider-specific API/PR integration, automatic restore or pruning,
-billing enforcement, automated test suite or CI pipeline is implemented.
-Local package, configuration compilation and Git review smoke checks do
-not substitute for live macOS VM testing. Use provider-side spending
+No provider-specific API/PR integration, automatic restore or pruning, or
+billing enforcement is implemented. The automated Linux checks use synthetic
+data and simulated sandbox commands. Live macOS VM behaviour requires
+separate verification on Apple Silicon. Use provider-side spending
 controls separately. See [security](docs/security.md) for the trust model.
 
 ## Development
 
 ```bash
 uv sync --locked
-uv run ruff format .
-uv run ruff check .
-uv run ruff format --check .
-uv build
+uv run poe test       # Non-live tests
+uv run poe coverage   # Tests with terminal and JSON coverage reports
+uv run poe check      # Lint, format check, coverage and package build
 ```
 
-Ruff is a development-only dependency and uses standard defaults. Write
-descriptive function docstrings that cover purpose, inputs, outputs and
-side effects where relevant; add comments explaining non-obvious decisions.
+GitHub Actions runs the non-live suite on Linux with Python 3.11 and 3.12
+for pull requests and pushes to `main`. See the
+[development commands](docs/conventions/development.md)
+and [testing conventions](docs/conventions/testing.md) for focused checks.
+
+Poe, pytest, pytest-cov and Ruff are development-only tools. Ruff uses
+standard defaults. Write descriptive function docstrings that cover
+purpose, inputs, outputs and side effects where relevant. Add comments
+explaining non-obvious decisions.
 Keep control-flow blocks multiline and add whitespace after logical blocks.
 Use the standard logging module for diagnostics (stderr); keep machine-readable
 data on stdout. Never log credentials, pairing tokens, raw guest configuration
 or sensitive command arguments.
 
 Read the [ADRs](docs/decisions/) before changing architectural decisions.
-Formal pytest suites and CI are deferred for the initial scaffold.
 
 ## License
 

@@ -4,11 +4,19 @@ Read before writing/reviewing tests. [Verification](verification.md) governs TDD
 
 ## Toolset
 
-Planned development tooling (not installed yet):
+Install the locked development environment with `uv sync --locked`. Run `uv run poe test` for the non-live suite or pass paths and selectors directly to pytest, for example `uv run pytest tests/unit -k confirmation`.
 
 - `pytest`: plain assertions, `pytest.raises(..., match=...)`, `@pytest.fixture`, `@pytest.mark.parametrize(..., ids=...)`, `tmp_path`, `monkeypatch`, `capsys`, `caplog`.
 - `unittest.mock`: `patch`, `Mock`/`MagicMock`, `side_effect`; use `autospec`/`spec_set` where applicable. Patch at the lookup site.
-- `pytest-cov` (coverage.py): statement/branch reports. Once configured: `uv run pytest --cov=sbx_tools --cov-branch --cov-report=term-missing`. No additional dependencies without approval.
+- `pytest-cov` (coverage.py) measures statements and branches. Poe runs the shared local and CI tasks. Additional dependencies require approval.
+
+## Test layout and isolation
+
+- `tests/unit/` tests individual interfaces in isolation.
+- `tests/integrations/` exercises components together, such as snapshot publication with real temporary files and a simulated sbx CLI.
+- `tests/e2e/` runs complete local workflows through the installed CLI with disposable state.
+
+Keep all three suites independent of real credentials, user resources, network access and live sandboxes. Mark any future live tests with `@pytest.mark.live`. Default pytest runs deselect them. Run `uv run pytest -m live` only on a dedicated Apple Silicon host with explicit authorization.
 
 ## Design and assertions
 
@@ -22,7 +30,11 @@ Planned development tooling (not installed yet):
 
 Cover relevant successes, alternatives, boundaries, malformed/empty input, invalid configuration, dependency failures/nonzero exits, cancellation, interruption, recovery, repetitions and regressions. Assert every affected security-critical allow/deny and consequential failure/recovery path, including prohibited side effects.
 
-Measure statement and branch coverage once configured. Proposed affected-module targets: ≥90% statement, ≥85% branch; ratify thresholds after baselining, then enforce through runner/CI. Report aggregate/module coverage and uncovered changed branches; explain material gaps; report diff coverage separately if supported. Test every relevant changed branch even if the targets pass; percentages cannot replace meaningful assertions.
+Run `uv run poe coverage` to measure the host `sbx_tools` package, including unimported modules and Python subprocesses. The packaged Linux helpers run separately in a guest and require their own verification. Use `uv run coverage html` after measurement for a local report in `htmlcov/`.
+
+Review missing lines and branches in the terminal. The displayed percentage combines statements and branches. For separate rates, use `covered_lines / num_statements` and `covered_branches / num_branches` in the totals and per-file summaries in `coverage.json`. Report a zero denominator as inapplicable.
+
+Coverage is informational until thresholds are ratified after baselining. Proposed affected-module targets are ≥90% statement and ≥85% branch coverage. Report aggregate and module coverage and uncovered changed branches. Explain material gaps and report diff coverage separately if supported. Test every relevant changed branch even if the targets pass. Percentages cannot replace meaningful assertions.
 
 Never satisfy TDD with import-only/unchecked tests or game coverage through weakened/duplicate assertions, skipped cases, denominator changes, exclusions or lowered gates. Legitimate exclusions/threshold changes require approval.
 

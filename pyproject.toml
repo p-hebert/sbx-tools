@@ -16,5 +16,28 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "poethepoet>=0.37",
+    "pytest>=8.4",
+    "pytest-cov>=7",
     "ruff>=0.17.8",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-config --strict-markers -ra -m 'not live'"
+markers = [
+    "live: requires an explicitly authorized Apple Silicon sandbox host",
+]
+
+[tool.coverage.run]
+source = ["sbx_tools"]
+branch = true
+patch = ["subprocess"]
+
+[tool.poe.tasks]
+test = "pytest"
+coverage = "pytest --cov --cov-report=term-missing --cov-report=json"
+lint = "ruff check ."
+format-check = "ruff format --check ."
+build = "uv build"
+check = ["lint", "format-check", "coverage", "build"]

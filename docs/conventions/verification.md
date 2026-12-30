@@ -15,9 +15,11 @@ Test observable contracts, error paths and recovery, not incidental implementati
 
 Pure refactors require passing existing or characterization tests before and after. Documentation-only changes require applicable checks, not artificial failing tests. Establish missing test infrastructure first; obtain an explicit exception if test-first development is impractical.
 
-Isolate unit and service tests from live sandboxes, credentials and network access; use temporary Git repositories and mock external-command boundaries where appropriate. Live integration tests are opt-in.
+Isolate the default suite from live sandboxes, credentials and network access. Use temporary Git repositories and mock external-command boundaries where appropriate. Live tests are opt-in.
 
 ## Completion checks
+
+Run `uv sync --locked` and `uv run --locked poe check` to reproduce the Python 3.12 CI checks. The coverage task runs the full non-live suite. CI also runs `uv run --locked poe test` with Python 3.11. Check whitespace with `git diff --check`.
 
 - Red and green evidence for behaviour changes.
 - Full configured non-live test suite, coverage review against [testing conventions](testing.md), lint, format and configured type checks.
