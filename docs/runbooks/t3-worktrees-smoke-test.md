@@ -1,10 +1,9 @@
 # T3 worktree smoke test on macOS
 
-Run this procedure as the human operator on an Apple Silicon Mac with Docker
-Sandboxes, Git, SSH, uv, and an already configured Codex provider for
-disposable sandboxes. Use a host checkout of the candidate revision. The
-Linux development VM cannot run this acceptance test. Run the steps in order
-in a fresh Bash shell and keep the shell variables until cleanup.
+Run these checks on an Apple Silicon Mac with Docker Sandboxes, Git, SSH, uv,
+and an already configured Codex provider for disposable sandboxes. Use a host
+checkout of the candidate revision. For the manual steps, use a fresh Bash
+shell and keep the shell variables until cleanup.
 
 Use only the generated sandbox names and throwaway paths below. Approve the
 normal installer prompts after reviewing the script and destinations. Use
@@ -12,7 +11,32 @@ the existing Docker provider access for these synthetic prompts. Keep
 pairing links, credentials, snapshots and raw T3 settings private. Do not use
 `codex-sbx-tools`, personal project sandboxes or provider credentials for Git.
 
-## Setup
+## Pytest workflow
+
+From the candidate checkout, run the live tests in an interactive terminal.
+
+```bash
+uv run --locked pytest -s -m live tests/e2e/test_t3_worktrees_live.py
+```
+
+The tests use the installed candidate CLI and guest T3 CLI to cover ST-01
+through ST-09. Two tests provision independent disposable sandboxes. Review
+and answer the real installer and sandbox removal prompts. The tests use
+small synthetic Codex turns. They choose free loopback ports and use separate
+scratch repositories, staging checkouts, settings and snapshot directories.
+
+The tests check conversation persistence through T3's CLI. They set the
+native preference while T3 is stopped for ST-07. Use the manual steps below
+to exercise the browser project chooser and settings control.
+
+Pytest prints the sandbox name and private evidence directory for each test.
+A successful test removes its sandbox after confirmation, cleans up its
+repositories, snapshots, and project records, and keeps its
+`evidence.jsonl`. A failure retains the disposable sandbox and scratch data
+for inspection. Use ST-09 for manual cleanup after diagnosis. The default
+test suite deselects live tests.
+
+## Manual setup
 
 Set `CANDIDATE` to the reviewed checkout. Record its revision and local diff
 summary so the results identify the code tested. The commands use the CLI
@@ -45,6 +69,12 @@ candidate() {
   UV_PROJECT_ENVIRONMENT="$RUN/venv" uv run --project "$CANDIDATE" --locked \
     sbx-tools --settings-file "$RUN/settings.toml" --config-root "$RUN/empty-ai-config" \
     --workspace-root "$RUN/staging" --state-root "$RUN/state" --reviews-root "$RUN/reviews" "$@"
+}
+
+print_tunnel_command() {
+  printf 'umask 077\nRUN=%q\nCANDIDATE=%q\n' "$RUN" "$CANDIDATE"
+  declare -f candidate
+  printf 'candidate t3 start %q --port %q\n' "$1" "$2"
 }
 
 make_repo() {
@@ -127,10 +157,17 @@ ai-config root is intentional. Record the T3 version and initial revision.
 
 ## ST-02 · First conversation
 
-Run `candidate t3 start "$VM1" --port "$PORT1" &` and open
-`http://127.0.0.1:$PORT1`. Pair locally if prompted and register `PRIMARY`.
-Start a fresh conversation with the default workspace and the initial
-`release/smoke` base. Do not adjust the workspace mode.
+Run `print_tunnel_command "$VM1" "$PORT1"` in the setup shell. Paste its
+output into a second Bash terminal and leave the tunnel running in the
+foreground. Keep the setup shell for the checks below. Starting the tunnel
+as a background job can suspend it when `sbx` reads from the terminal.
+
+Open `http://127.0.0.1:$PORT1` and pair locally if prompted. Paste the exact
+guest path printed as `PRIMARY` into T3's project folder chooser. Docker
+may give the private clone the same absolute path as the staging checkout
+on the Mac. The chooser uses the sandbox's filesystem. Start a fresh
+conversation with the default workspace and the initial `release/smoke` base.
+Leave the workspace mode at its initial selection.
 
 Ask it to create and commit only `first.txt` with content `first`. In each
 smoke prompt, instruct the agent to use its assigned directory and commit
@@ -225,10 +262,11 @@ guest_git "$VM1" "$PRIMARY" worktree list --porcelain > "$RUN/before-restart.txt
 candidate t3 stop "$VM1"
 candidate sandbox stop "$VM1" --yes
 find "$RUN/state/$VM1" -name state.tar.gz -exec gzip -t {} \; -print
-candidate t3 start "$VM1" --port "$PORT1" &
+print_tunnel_command "$VM1" "$PORT1"
 ```
 
-Reopen T3. Confirm both original conversations and their history appear.
+Paste the printed tunnel command into the second terminal and reopen T3.
+Confirm the original conversations and their history appear.
 Before starting another conversation, compare the inventory and commits.
 
 ```bash
@@ -239,10 +277,11 @@ test "$(guest_git "$VM1" "$WT2" rev-parse HEAD)" = "$HEAD2"
 prefs "$VM1"
 ```
 
-Submit a small commit in a third, default-mode thread. Verify by repeating the
-ST-02 inspection with a fresh marker and a new path and branch. Confirm its
-parent is `ORIGINAL` and `primary_at "$VM1" "$PRIMARY" "$ORIGINAL"` still
-passes. Save the third thread's path and commit for ST-06.
+Submit a small commit in a new thread using the default workspace. Verify by
+repeating the ST-02 inspection with a fresh marker and a new path and branch.
+Confirm its parent is `ORIGINAL` and
+`primary_at "$VM1" "$PRIMARY" "$ORIGINAL"` still passes. Save the new
+thread's path and commit for ST-06.
 
 ## ST-06 · Synchronized base
 
@@ -268,9 +307,10 @@ still have their recorded branches and commits, and the primary is clean on
 
 ## ST-07 · User override
 
-In T3, change the environment's **Settings → Project defaults → Workspace**
-to **Local**. Use the environment-wide setting. Stop T3 before inspecting or
-reinstalling. Compare the complete settings file by digest while stopped.
+In T3, open **Settings → Threads → New threads → Workspace**. Set the
+environment's **Default workspace** to **Current checkout**. Stop T3 before
+inspecting or reinstalling. Compare the complete settings file by digest
+while stopped.
 
 ```bash
 candidate t3 stop "$VM1"
@@ -284,11 +324,12 @@ candidate t3 install "$VM1"
 test "$(settings_digest)" = "$BEFORE"
 prefs "$VM1"
 guest_git "$VM1" "$PRIMARY" worktree list --porcelain > "$RUN/before-local.txt"
-candidate t3 start "$VM1" --port "$PORT1" &
+print_tunnel_command "$VM1" "$PORT1"
 ```
 
-Expect `local` and the same digest for the whole file. Reopen T3 and start a
-fresh thread without choosing a workspace. Ask it to commit `local.txt`
+Expect `local` and the same digest for the whole file. Paste the printed
+tunnel command into the second terminal, reopen T3, and start a fresh thread
+without choosing a workspace. Ask it to commit `local.txt`
 using the test identity. Verify `guest_git "$VM1" "$PRIMARY" show HEAD:local.txt`
 shows the requested content and the primary branch is still `release/smoke`.
 Compare the worktree paths and branches against `before-local.txt`. The
@@ -308,10 +349,11 @@ guest_git "$VM2" "$PRIMARY2" worktree list --porcelain
 primary_at "$VM2" "$PRIMARY2" "$ORIGINAL2"
 test ! -e "$SRC2/t3.json"
 sbx exec --no-progress "$VM2" test ! -e "$PRIMARY2/t3.json"
-candidate t3 start "$VM2" --port "$PORT2" &
+print_tunnel_command "$VM2" "$PORT2"
 ```
 
-Repeat ST-02 using `VM2`, `PORT2`, `PRIMARY2` and `ORIGINAL2`. Pair with
+Paste the printed tunnel command into a dedicated terminal. Repeat ST-02
+using `VM2`, `PORT2`, `PRIMARY2` and `ORIGINAL2`. Pair with
 the second environment and register its private clone. Expect a newly
 created worktree and a clean primary on the second initial commit.
 
@@ -320,9 +362,11 @@ created worktree and a clean primary on the second initial commit.
 For ST-01 through ST-09, record **passed**, **failed**, or **not executed**.
 Include relevant sanitized command output, observed thread modes, worktree
 and branch IDs, review and snapshot results, and the candidate revision.
-Keep any failure artifacts until reviewed. Send the results with credentials
-and pairing links removed. Screenshots or copies of raw T3 state are optional
-and should stay private.
+Keep any failure artifacts until reviewed. Save sanitized output outside
+`RUN` so it remains available after cleanup. If sending a ZIP of the
+evidence directory, use `ditto -c -k --keepParent DIRECTORY ARCHIVE.zip`
+and check with `unzip -l ARCHIVE.zip` that the archive contains the files.
+Keep screenshots and raw T3 state private.
 
 The resources are the two named VMs, two loopback tunnels and browser origins,
 the private root printed in setup (including source, staging, settings, uv

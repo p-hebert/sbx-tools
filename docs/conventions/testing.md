@@ -16,7 +16,7 @@ Install the locked development environment with `uv sync --locked`. Run `uv run 
 - `tests/integrations/` exercises components together, such as snapshot publication with real temporary files and a simulated sbx CLI.
 - `tests/e2e/` runs complete local workflows through the installed CLI with disposable state.
 
-Keep all three suites independent of real credentials, user resources, network access and live sandboxes. Mark any future live tests with `@pytest.mark.live`. Default pytest runs deselect them. Run `uv run pytest -m live` only on a dedicated Apple Silicon host with explicit authorization.
+Keep the default suite independent of real credentials, user resources, network access and live sandboxes. Mark tests that require live services with `@pytest.mark.live`. Default pytest runs deselect them. Run the [T3 worktree live tests](../runbooks/t3-worktrees-smoke-test.md#pytest-workflow) only on a dedicated Apple Silicon host with explicit authorization.
 
 ## Design and assertions
 

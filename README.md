@@ -233,8 +233,9 @@ Register or select the sandbox's private clone in T3. New conversations
 default to T3-managed Git worktrees, each with its own branch and index.
 Select the local workspace for a conversation when you need the primary
 checkout. T3 project defaults and repository overrides still apply.
-To change the environment default, use **Settings → Project defaults →
-Workspace** in T3. Reinstalling the guest helpers preserves your choice.
+To change the environment default, open **Settings → Threads → New threads
+→ Workspace** in T3. Choose **Current checkout** to default to local mode.
+Reinstalling the guest helpers preserves your choice.
 
 If initialization is interrupted or declined, rerun the same `project init`
 command. A private host-side project journal checkpoints staging, VM creation,
@@ -386,6 +387,9 @@ GitHub Actions runs the non-live suite on Linux with Python 3.11 and 3.12
 for pull requests and pushes to `main`. See the
 [development commands](docs/conventions/development.md)
 and [testing conventions](docs/conventions/testing.md) for focused checks.
+
+The [T3 worktree smoke-test runbook](docs/runbooks/t3-worktrees-smoke-test.md)
+also describes the opt-in pytest workflow for a dedicated Apple Silicon Mac.
 
 Poe, pytest, pytest-cov and Ruff are development-only tools. Ruff uses
 standard defaults. Write descriptive function docstrings that cover

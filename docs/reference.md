@@ -97,8 +97,9 @@ preference is absent. T3 then uses the selected local branch for the new
 worktree. Run `project sync` and update the guest's local base before starting
 a thread from a newer revision. T3 creates and manages the worktree and branch.
 
-Use **Settings → Project defaults → Workspace** to change the environment
-preference. T3 honors repository and project overrides and an explicit
+Use **Settings → Threads → New threads → Workspace** to change the environment
+preference. The **Current checkout** choice sets local mode. T3 honors
+repository and project overrides and an explicit
 workspace selection for a conversation. Existing settings, including an
 explicit local or inherited mode, are preserved. Completed project
 initializations remain no-ops. To seed an unset preference in an existing
