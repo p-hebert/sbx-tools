@@ -20,21 +20,26 @@ uv run --locked pytest -s -m live tests/e2e/test_t3_worktrees_live.py
 ```
 
 The tests use the installed candidate CLI and guest T3 CLI to cover ST-01
-through ST-09. Two tests provision independent disposable sandboxes. Review
-and answer the real installer and sandbox removal prompts. The tests use
-small synthetic Codex turns. They choose free loopback ports and use separate
-scratch repositories, staging checkouts, settings and snapshot directories.
+through ST-09. Two tests provision independent disposable sandboxes and run
+small synthetic turns with Codex `gpt-6.1-terra` at low reasoning effort.
+They choose free loopback ports and use separate scratch repositories, staging
+checkouts, settings and snapshot directories.
+
+The tests pass `--yes` for routine confirmations. The terminal shows the
+installer's approval prompts. The full output goes to the printed private
+`install.log` path. Review that file before approving execution.
 
 The tests check conversation persistence through T3's CLI. They set the
 native preference while T3 is stopped for ST-07. Use the manual steps below
 to exercise the browser project chooser and settings control.
 
 Pytest prints the sandbox name and private evidence directory for each test.
-A successful test removes its sandbox after confirmation, cleans up its
-repositories, snapshots, and project records, and keeps its
-`evidence.jsonl`. A failure retains the disposable sandbox and scratch data
-for inspection. Use ST-09 for manual cleanup after diagnosis. The default
-test suite deselects live tests.
+Teardown runs after success, test failure, or partial setup. It removes the
+verified test sandbox, scratch repositories, snapshots, and project records.
+The private evidence directory retains `evidence.jsonl` and `install.log`.
+If teardown reports an identity or removal failure, use the printed
+resource names to diagnose it before manual cleanup. The default test suite
+deselects live tests.
 
 ## Manual setup
 

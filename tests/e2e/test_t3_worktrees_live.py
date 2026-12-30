@@ -5,6 +5,7 @@ import http.client
 import json
 import os
 import platform
+import select
 import shutil
 import signal
 import socket
@@ -33,6 +34,10 @@ pytestmark = [
 
 BASE = "release/smoke"
 T3 = "/home/agent/.local/bin/t3"
+INSTALL_PROMPTS = (
+    b"Temporarily allow installer and release hosts in this sandbox? [y/N] ",
+    b"Execute displayed upstream installer inside VM? [y/N] ",
+)
 IDENTITY = (
     "-c",
     "user.name=Smoke Test",
@@ -95,6 +100,28 @@ def wait_for_tunnel(process, port):
     pytest.fail(f"T3 did not answer on loopback port {port}")
 
 
+def relay_install_output(output, log, deadline):
+    """Log installer output privately and relay the prompts without answering them."""
+    tail = b""
+    tail_size = max(map(len, INSTALL_PROMPTS)) - 1
+    while time.monotonic() < deadline:
+        ready, _, _ = select.select(
+            [output], [], [], max(0, deadline - time.monotonic())
+        )
+        if not ready:
+            break
+        chunk = os.read(output.fileno(), 8192)
+        if not chunk:
+            return
+        log.write(chunk)
+        text = tail + chunk
+        for prompt in INSTALL_PROMPTS:
+            if prompt in text[max(0, len(tail) - len(prompt) + 1) :]:
+                print(prompt.decode("ascii"), end="", flush=True)
+        tail = text[-tail_size:]
+    pytest.fail(f"T3 installation timed out. Inspect {log.name}.")
+
+
 class LiveProject:
     """One throwaway source, staging checkout, VM, and private evidence directory."""
 
@@ -129,6 +156,8 @@ class LiveProject:
             self.scratch / "empty-ai-config",
         )
         self.report = self.root / "evidence.jsonl"
+        self.reserved = False
+        self.identity = None
         print(
             f"Live smoke sandbox {self.vm}. Evidence and failure artifacts: {self.root}"
         )
@@ -140,6 +169,33 @@ class LiveProject:
 
     def cli(self, *args, timeout=120):
         return run(*self.command, *args, timeout=timeout)
+
+    def install(self, *args):
+        """Pass routine confirmation and retain the real installer approval prompts."""
+        path = self.root / "install.log"
+        print(f"Review the installer in {path} before approving execution.", flush=True)
+        deadline = time.monotonic() + 900
+        with (
+            path.open("ab", buffering=0) as log,
+            subprocess.Popen(
+                [*self.command, *args, "--yes"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+            ) as process,
+        ):
+            assert process.stdout is not None
+            try:
+                relay_install_output(process.stdout, log, deadline)
+                status = process.wait(timeout=max(0, deadline - time.monotonic()))
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+        assert status == 0, f"T3 installation exited {status}. Inspect {path}."
 
     def guest(self, *args, **kwargs):
         return run("sbx", "exec", "--no-progress", self.vm, *args, **kwargs)
@@ -155,17 +211,16 @@ class LiveProject:
 
     def provision(self):
         assert self.vm not in capture("sbx", "ls", "-q", timeout=30).splitlines()
-        assert (
-            not self.record.exists() and not self.record.with_suffix(".lock").exists()
-        )
+        for path in (self.record, self.record.with_suffix(".lock")):
+            assert not path.exists() and not path.is_symlink()
+        self.reserved = True
         self.source.mkdir()
         self.source_git("init", "--template=", "-b", BASE)
         (self.source / "shared.txt").write_text("original\n")
         self.source_git("add", "--", "shared.txt")
         self.source_git(*IDENTITY, "commit", "-m", "Initial smoke base")
         self.original = self.source_git("rev-parse", "HEAD")
-        # Inherit the terminal so both installer approvals remain interactive.
-        self.cli(
+        self.install(
             "project",
             "init",
             self.project,
@@ -173,7 +228,6 @@ class LiveProject:
             self.source,
             "--provider",
             "generic",
-            timeout=900,
         )
         self.identity = inspect_project(self.vm, self.stage)
         assert self.guest_text(T3, "--version").strip() == "t3 v0.1.18"
@@ -251,6 +305,12 @@ class LiveProject:
             "/home/agent/.t3",
             "--title",
             title,
+            "--provider",
+            "codex",
+            "--model",
+            "gpt-6.1-terra",
+            "--option",
+            "reasoningEffort=low",
             "--wait",
             self.primary,
             message,
@@ -345,20 +405,38 @@ class LiveProject:
         assert patch.endswith(f"-original\n+{contents}\n".encode())
 
     def cleanup(self):
-        """Remove only the verified fixture VM and scratch files after success."""
-        assert not self.record.is_symlink()
-        record = json.loads(self.record.read_text())
-        assert record["repo"] == str(self.source) and record["stage"] == str(self.stage)
-        assert record["sandbox"] == self.vm and record["sandbox_id"] == self.identity
-        inspect_project(self.vm, self.stage, expected_id=self.identity)
-        # sbx asks the operator before deleting the disposable clone.
-        run("sbx", "rm", self.vm, timeout=120)
-        assert self.vm not in capture("sbx", "ls", "-q", timeout=30).splitlines()
-        self.record.unlink()
-        self.record.with_suffix(".lock").unlink()
+        """Remove only fixture-owned resources, including after partial provisioning."""
+        if self.reserved:
+            self.cleanup_reserved_resources()
         shutil.rmtree(self.scratch)
         assert not self.scratch.exists()
         self.evidence("ST-09", removed=self.vm)
+
+    def cleanup_reserved_resources(self):
+        assert not self.record.is_symlink()
+        record = None
+        if self.record.exists():
+            record = json.loads(self.record.read_text())
+            assert record["repo"] == str(self.source) and record["stage"] == str(
+                self.stage
+            )
+            assert record["sandbox"] == self.vm
+            assert self.identity is None or record["sandbox_id"] == self.identity
+        if self.vm in capture("sbx", "ls", "-q", timeout=30).splitlines():
+            assert record is not None, (
+                f"No project record for {self.vm}; refusing removal"
+            )
+            inspect_project(self.vm, self.stage, expected_id=record["sandbox_id"])
+            usage = capture("sbx", "rm", "--help", timeout=30)
+            if "--force" in usage:
+                run("sbx", "rm", "--force", self.vm, timeout=120)
+            elif "--yes" in usage:
+                run("sbx", "rm", "--yes", self.vm, timeout=120)
+            else:
+                run("sbx", "rm", self.vm, input="y\n", text=True, timeout=120)
+            assert self.vm not in capture("sbx", "ls", "-q", timeout=30).splitlines()
+        self.record.unlink(missing_ok=True)
+        self.record.with_suffix(".lock").unlink(missing_ok=True)
 
 
 @pytest.fixture
@@ -377,13 +455,16 @@ def live_project(monkeypatch):
             monkeypatch.delenv(name)
     project = LiveProject(executable)
     checkout = Path(__file__).resolve().parents[2]
-    project.evidence(
-        "setup",
-        revision=capture("git", "-C", checkout, "rev-parse", "HEAD", timeout=30),
-        sbx=capture("sbx", "--version", timeout=30),
-    )
-    project.provision()
-    return project
+    try:
+        project.evidence(
+            "setup",
+            revision=capture("git", "-C", checkout, "rev-parse", "HEAD", timeout=30),
+            sbx=capture("sbx", "--version", timeout=30),
+        )
+        project.provision()
+        yield project
+    finally:
+        project.cleanup()
 
 
 def test_live_worktree_lifecycle_preserves_parallel_work_and_user_override(
@@ -503,7 +584,7 @@ def test_live_worktree_lifecycle_preserves_parallel_work_and_user_override(
 
     project.guest_text("python3", "-c", SET_LOCAL)
     digest = project.guest_text("python3", "-c", DIGEST)
-    project.cli(
+    project.install(
         "project",
         "init",
         project.project,
@@ -512,7 +593,7 @@ def test_live_worktree_lifecycle_preserves_parallel_work_and_user_override(
         "--provider",
         "generic",
     )
-    project.cli("t3", "install", project.vm)
+    project.install("t3", "install", project.vm)
     assert project.guest_text("python3", "-c", DIGEST) == digest
     assert project.preferences()["defaultThreadEnvMode"] == "local"
     before_local = project.worktrees()
@@ -526,7 +607,6 @@ def test_live_worktree_lifecycle_preserves_parallel_work_and_user_override(
         project.check_primary(local.revision)
         project.evidence("ST-07", worktree=vars(local), settings_digest=digest.strip())
         project.cli("t3", "stop", project.vm, "--yes")
-    project.cleanup()
 
 
 def test_live_default_worktree_when_reprovisioned_in_a_fresh_vm(live_project):
@@ -544,4 +624,3 @@ def test_live_default_worktree_when_reprovisioned_in_a_fresh_vm(live_project):
             "ST-08", base=project.original, worktree=vars(first), sandbox=project.vm
         )
         project.cli("t3", "stop", project.vm, "--yes")
-    project.cleanup()
